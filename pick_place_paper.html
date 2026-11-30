@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeLab PsiBot Pick-and-Place · 26/26 学术验收报告（数据集 · 训练参数 · 泛化评测与视频）</title>
+  <meta name="description" content="SafeLab PsiBot Pick-and-Place 13 物体 × {DP, ACT} 26/26 全部正式验收学术报告：含三视角示教数据集视频、完整训练超参数表、四档空间泛化评测曲线与正式评测回放视频。">
+  <link rel="stylesheet" href="pick-place-paper.css?v=20261130">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="brand-links" aria-label="SafeLab 站点导航">
+        <a href="index.html">← SafeLab 主看板</a>
+        <a href="pick_place.html">PickPlace 实时监管</a>
+        <a href="dataset.html">数据集台账</a>
+        <a href="dataset-psibot-pickplace.html">原示教抽查页</a>
+        <a href="https://raw.githubusercontent.com/mlresearch/v306/main/assets/bai26e/bai26e.pdf" target="_blank" rel="noopener">论文 PDF (PMLR v306) ↗</a>
+      </nav>
+      <nav class="section-nav" aria-label="论文目录">
+        <a href="#sec-dataset">§1 数据集与视频</a>
+        <a href="#sec-training">§2 训练参数</a>
+        <a href="#sec-eval">§3 泛化评测</a>
+        <a href="#sec-inspector">§4 逐任务视频与对照</a>
+        <a href="#sec-disclosures">§5 披露与溯源</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="paper-wrap">
+    <div id="loadError" class="error-banner" hidden role="alert"></div>
+
+    <!-- Paper Title & Abstract -->
+    <article class="paper-hero">
+      <div class="eyebrow-row">
+        <span class="badge badge-pass">✓ PsiBot Pick-and-Place · 26 / 26 全部正式验收通过</span>
+        <span class="badge badge-dp">Diffusion Policy · 13 / 13 PASS</span>
+        <span class="badge badge-act">ACT · 13 / 13 PASS</span>
+        <span class="badge badge-neutral">Protocol: seed=42 × 50 · +2 cm (±5 cm) · Cold N1</span>
+      </div>
+      <h1 class="paper-title">SafeLab PsiBot Pick-and-Place Benchmark: 26/26 正式验收实验报告</h1>
+      <p class="paper-subtitle">
+        13 种实验室器皿 × {Diffusion Policy, ACT} 的数据集构建、策略训练超参数、四档空间位置泛化（+0 / +1 / +2 / +3 cm）评测结果与全量可播视频汇总
+      </p>
+      <div class="abstract-box">
+        <strong>摘要（Abstract）.</strong>
+        本报告按学术论文实验章节规范，完整呈现 <strong>SafeLab</strong> 基准中 <strong>PsiBot 双臂灵巧手取放（Pick-and-Place）</strong> 全部 13 种化学器皿与两种主流视觉运动控制策略（<strong>Diffusion Policy</strong> 与 <strong>ACT</strong>，共 <strong>26 / 26</strong> 组对象–方法对）的最终验收数据。截至 2026-11-30（以 R216 <code>alcohol_lamp</code> DP 正式验收 74.0% SR / 74.0% SSR 收官），全部 26 个模型均在冻结冷启动 <code>N1</code>、<code>seed=42 × 50</code>、<code>+2 cm</code>（±5 cm 均匀采样，64% 位于 ±3 cm 主采集区外）条件下达到或超越 SafeLab 论文 Table 20（及 3 种新增物体的用户批准对应 10 物体均值）SR 与空间安全成功率（SSR<sub>20</sub>，ΔP ≤ 20 mm）门槛。在 10 个与论文 Table 20 直接对应的物体上，DP 均值达 <strong>85.4% SR / 83.0% SSR</strong>（较论文 +19.0 / +53.6 pp），ACT 均值达 <strong>68.6% SR / 52.6% SSR</strong>（较论文 +9.2 / +31.2 pp）。全站数据均从已审计原始 JSON 收据与 SHA-256 绑定权重自动生成，未作任何插值或补齐。
+      </div>
+      <div id="scopeStrip" class="scope-strip" aria-label="验收范围透明披露"></div>
+    </article>
+
+    <!-- KPI Cards -->
+    <div id="kpiGrid" class="kpi-grid" aria-live="polite"></div>
+
+    <!-- Section 1: Dataset & Multi-View Videos -->
+    <section id="sec-dataset" class="paper-sec">
+      <div class="sec-header">
+        <h2><span class="sec-num">§1</span>数据集规模、采集规格与三视角专家示教视频</h2>
+        <span class="badge badge-neutral">Table 1 · 13 物体 × 100 主集 (+675 条 ±5 cm 扩采) · 234 条三视角视频</span>
+      </div>
+      <p class="sec-lead">
+        全部 13 种器皿均包含 <strong>100 条</strong>经过物理支撑校准、初始间隙与终态精度（ΔP ≤ 20 mm）核验的主示范集（初始 XY 在 ±3 cm 均匀随机，120 Hz 物理步 / <code>sample_step=4</code> → 30 Hz 控制，三路 224×224 RGB 相机 <code>head_camera</code> / <code>chest_camera</code> / <code>third_camera</code>，13-DoF 绝对关节目标动作）。针对高难度外环几何任务，<code>mortar</code>（ACT）与 <code>alcohol_lamp</code>（ACT / DP）按批准协议扩采纯专家 ±5 cm 示范至 395 条与 480 条，全程严格保持 0.25 rad 倾角 / 25 N 接触力 / 20 mm 精度数据质量标准。点击表中任意任务的“查看三视角示教视频”按钮即可在 §4 交互播放。
+      </p>
+      <p class="table-caption">
+        <b>Table 1.</b> PsiBot Pick-and-Place 13 种器皿数据集统计与质量核验汇总。除酒精灯主集于 RTX 5090 采集外，其余 12 种器皿主集均于 RTX 4090 采集；研钵主集已升级至物理稳态重采版（<code>dataset-mortar-settled-nov25</code>）。
+      </p>
+      <div class="table-wrap">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th>任务物体 (Object)</th>
+              <th>类别与材质</th>
+              <th class="num">主示范集</th>
+              <th class="num">±5 cm 扩采</th>
+              <th>采集硬件</th>
+              <th>支撑校准与质量核验摘要</th>
+              <th class="center">示范视频</th>
+            </tr>
+          </thead>
+          <tbody id="datasetTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 2: Training Architectures & Per-Task Hyperparameters -->
+    <section id="sec-training" class="paper-sec">
+      <div class="sec-header">
+        <h2><span class="sec-num">§2</span>策略网络架构与逐任务训练超参数</h2>
+        <span class="badge badge-neutral">Table 2 · 全部 26/26 验收权重 · SHA-256 逐件可溯</span>
+      </div>
+      <p class="sec-lead">
+        所有训练超参数均直接提取自云端与本地归档的 <code>training_config.yaml</code> / <code>training_config.json</code> / <code>MODEL_DP.json</code> / <code>MODEL_ACT.json</code> 与 <code>RELEASE_CARD.json</code>。下方先列出两种策略家族的共享骨干配置，随后在 Table 2 中披露全部 26 个验收模型的具体数据范围、状态维度、更新步数、学习率、核心机制与权重校验和。
+      </p>
+      <div id="archGrid" class="arch-grid"></div>
+
+      <div class="toolbar">
+        <div class="btn-group" role="group" aria-label="按策略筛选训练表">
+          <button class="pill-btn active" data-train-filter="all">全部 26 个模型</button>
+          <button class="pill-btn" data-train-filter="dp">仅 Diffusion Policy (13)</button>
+          <button class="pill-btn" data-train-filter="act">仅 ACT (13)</button>
+          <button class="pill-btn" data-train-filter="extended">±5 cm 扩采 / 专项机制</button>
+        </div>
+        <span class="badge badge-neutral">提示：点击任意 SHA-256 短码即可复制完整 64 位哈希</span>
+      </div>
+
+      <p class="table-caption">
+        <b>Table 2.</b> 26/26 验收模型的逐任务训练参数表。所有 DP 均使用 EMA 权重推理（<code>n_obs_steps=1, horizon=8, DDIM-16</code>）；所有 ACT 均使用 <code>num_queries=4, temporal_agg=False, kl_weight=10</code>。
+      </p>
+      <div class="table-wrap">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th>任务物体 (Object)</th>
+              <th class="center">方法</th>
+              <th class="num">训练数据量与范围</th>
+              <th class="num">State / Act / H</th>
+              <th>更新步数 · LR · BS</th>
+              <th>训练配方与核心机制</th>
+              <th class="center">Checkpoint SHA-256</th>
+            </tr>
+          </thead>
+          <tbody id="trainingTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="callout-box">
+        <h4>重点技术消融说明：最终收官项 Alcohol Lamp DP（R215 <code>freshdec_phase_sample_u30000</code> → R216 正式 74% SR / 74% SSR）</h4>
+        纯 DP 推理、纯 480 条 ±5 cm 专家示范（零 ACT 轨迹、零运行时代码补丁），通过三项根因修复将正式 +2 cm SR 从历史 14%–32% 提升至 <strong>74.0%</strong>（+0/+1/+2/+3 cm 完整单调曲线 <strong>90% → 82% → 74% → 64%</strong>）：
+        <ul>
+          <li><strong>重拟合 ±5 cm <code>LinearNormalizer</code>（[-0.95, +0.95]）并保留 <code>clip_sample=True</code>：</strong>消除旧 ±3 cm 归一化器对 ±5 cm 外环动作的硬截断，并维持扩散去噪数值稳定性；</li>
+          <li><strong>ViT 仅迁移（<code>lr=2e-5</code>）+ 平衡随机初始化 7 层解码器与全部 6 个低维投影 + 原生因果 <code>episode_phase=min(t/124, 1)</code> + <code>prediction_type='sample'</code>（x₀ 预测）：</strong>打破旧解码器的 0.54 死梯度鞍点，将静态夹紧帧 <code>t=54..60</code> 的 8-seed DDIM16 随机提前抬手方差降至 <code>0.0000</code>，辅以 30% 抓取–夹紧–抬手窗口 <code>t∈[26,68]</code> 聚焦采样；</li>
+          <li><strong>常数维度 <code>action[7]</code>（<code>thumb_op=1.52000</code>）归一化尺度锁定 <code>scale=100.0</code>：</strong>将拇指抖动压缩 100 倍，避免低重心酒精灯抓取滑脱。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Section 3: Spatial Generalization Evaluation & Figures -->
+    <section id="sec-eval" class="paper-sec">
+      <div class="sec-header">
+        <h2><span class="sec-num">§3</span>评测协议与四档空间泛化性能矩阵</h2>
+        <span class="badge badge-neutral">Table 3 · Figure 1 &amp; 2 · 4,750 个冷启动 N1 回合</span>
+      </div>
+      <p class="sec-lead">
+        评测采用统一冻结协议：单环境冷启动 <code>num_envs=1</code>、<code>seed=42</code>、每档 <code>50</code> 个独立随机位姿回合、单回合时长上限 <code>6.0 s</code>（30 Hz 控制，共 180 控制步）、云端开启 <code>render_warmup=8</code>。安全指标遵循 SafeLab 空间域定义：<strong>SSR<sub>20</sub></strong> 要求同时满足原生任务成功与终态三维放置误差 <code>ΔP ≤ 20 mm</code>（接触力与倾角同步记录作诊断项）。
+      </p>
+
+      <div class="protocol-strip" aria-label="四档空间泛化档位定义">
+        <div class="proto-level">
+          <b>+0 cm（±3 cm · ID 对照）</b>
+          0% 位于 ±3 cm 采集区外<br>验证分布内上限精度
+        </div>
+        <div class="proto-level">
+          <b>+1 cm（±4 cm · 轻度 OOD）</b>
+          43.8% 位于 ±3 cm 采集区外<br>检验近外环平滑过渡
+        </div>
+        <div class="proto-level proto-main">
+          <b>+2 cm（±5 cm · 正式主验收）</b>
+          64.0% 位于 ±3 cm 采集区外<br>全部 26/26 统一验收主门槛
+        </div>
+        <div class="proto-level">
+          <b>+3 cm（±6 cm · 远外环压力）</b>
+          75.0% 位于 ±3 cm 采集区外<br>检验极限空间外推退化
+        </div>
+      </div>
+
+      <div class="figures-grid">
+        <div class="figure-card">
+          <div class="figure-head">
+            <h3>Figure 1. 四档空间泛化均值退化曲线（+0 → +3 cm）</h3>
+          </div>
+          <div id="fig1Wrap" class="svg-wrap"></div>
+          <p class="figure-caption">
+            <strong>Fig. 1:</strong> DP 在全部 13 个物体上完整测满四档（95.1% → 90.6% → 84.5% → 71.2% SR），SSR<sub>20</sub> 与 SR 高度贴合（放置精度差距 &lt; 3.5 pp）；ACT 在 10 个测满四档的物体上呈稳定单调退化（79.0% → 75.8% → 69.1%<sub>n=13</sub> → 53.2% SR）。虚线为 10 个直接对应物体在论文 Table 20 中的均值参考。
+          </p>
+        </div>
+
+        <div class="figure-card">
+          <div class="figure-head">
+            <h3>Figure 2. 13 物体 +2 cm 正式主验收 vs. 论文 Table 20</h3>
+            <div class="btn-group">
+              <button class="pill-btn active-dp" data-bar-method="dp">DP</button>
+              <button class="pill-btn" data-bar-method="act">ACT</button>
+              <button class="pill-btn active" data-bar-metric="sr">SR</button>
+              <button class="pill-btn" data-bar-metric="ssr">SSR20</button>
+            </div>
+          </div>
+          <div id="fig2Wrap" class="svg-wrap"></div>
+          <p class="figure-caption">
+            <strong>Fig. 2:</strong> 灰色柱为 SafeLab 论文 Table 20 参考值（带 <code>*</code> 的 3 个新增物体使用用户批准的对应 10 物体均值目标）；彩色柱为本轮正式 <code>seed=42 × 50</code> 实测值。全部 26/26 组均达到或大幅超越对应目标。
+          </p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="btn-group" role="group" aria-label="筛选评测矩阵">
+          <button class="pill-btn active" data-eval-filter="all">全部 26 行</button>
+          <button class="pill-btn" data-eval-filter="dp">仅 DP (13)</button>
+          <button class="pill-btn" data-eval-filter="act">仅 ACT (13)</button>
+          <button class="pill-btn" data-eval-filter="direct">Table 20 原行 (10 物体)</button>
+          <button class="pill-btn" data-eval-filter="mean_ref">均值派生目标 (3 物体)</button>
+        </div>
+        <span class="badge badge-neutral">格内格式：SR% / SSR<sub>20</sub>% · 未跑档位诚实留空（—）</span>
+      </div>
+
+      <p class="table-caption">
+        <b>Table 3.</b> PsiBot Pick-and-Place 全量四档空间泛化评测结果表（<code>seed=42 × 50</code> / 档）。标 <sup>*</sup> 者为论文 Table 20 无直接原行的 3 种器皿，采用用户批准的 Table 20 对应 10 物体均值目标（DP 66.4% / 29.4%，ACT 59.4% / 21.4%）。<code>clear_reagent_bottle_large</code> ACT（R176）、<code>mortar</code> ACT（R189）、<code>alcohol_lamp</code> ACT（R195）仅在正式 +2 cm 主门槛测满 50 回合，其余三档标记为 <code>—</code>。
+      </p>
+      <div class="table-wrap">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th>任务物体 (Object)</th>
+              <th class="center">方法</th>
+              <th class="num">训练数据</th>
+              <th class="num">论文参考<br>(SR / SSR)</th>
+              <th class="num">+0 cm<br>(±3 cm ID)</th>
+              <th class="num">+1 cm<br>(±4 cm)</th>
+              <th class="num">+2 cm 主验收<br>(±5 cm)</th>
+              <th class="num">+3 cm<br>(±6 cm Far)</th>
+              <th class="num">Δ vs 论文<br>(pp)</th>
+              <th class="center">验收</th>
+              <th class="center">评测视频</th>
+            </tr>
+          </thead>
+          <tbody id="evalTableBody"></tbody>
+          <tfoot id="evalTableFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4: Unified Per-Task Deep-Dive Inspector -->
+    <section id="sec-inspector" class="paper-sec">
+      <div class="sec-header">
+        <h2><span class="sec-num">§4</span>逐任务交互检查器：数据集三视角视频 × 泛化曲线 × 评测回放视频</h2>
+        <span class="badge badge-pass">13 / 13 物体三视角示教 + 正式 +2 cm 评测回放全覆盖</span>
+      </div>
+      <p class="sec-lead">
+        点击下方任意器皿标签，即可在单屏内完整查阅该任务的 <strong>(1) 三视角专家示教视频（6 条可选，附终点误差与接触峰值）</strong>、<strong>(2) 四档空间泛化曲线（DP vs. ACT vs. 论文参考）</strong> 以及 <strong>(3) DP 与 ACT 详细训练超参数、SHA-256 校验和与经日志核验的 SR &amp; SSR<sub>20</sub> 正式 +2 cm 评测回放视频</strong>。
+      </p>
+      <div id="taskSelector" class="task-selector" role="tablist" aria-label="选择器皿任务"></div>
+      <div id="inspectorContent" class="inspector-grid"></div>
+      <details class="gallery-details" id="allEvalGalleryDetails">
+        <summary>展开全部 13 物体 × {DP, ACT} 正式 +2 cm 评测回放视频速览墙（26 支视频，按需播放）</summary>
+        <div id="allEvalGallery" class="eval-wall-grid"></div>
+      </details>
+    </section>
+
+    <!-- Section 5: Disclosures & Provenance -->
+    <section id="sec-disclosures" class="paper-sec">
+      <div class="sec-header">
+        <h2><span class="sec-num">§5</span>学术透明度声明、协议差异披露与数据溯源</h2>
+        <a class="action-link-btn" href="data/pick_place_paper_26of26.json" download>⬇ 下载完整结构化 JSON (pick_place_paper_26of26.json)</a>
+      </div>
+      <ol class="footnote-list">
+        <li><strong>单 Seed 正式协议 vs. 论文三 Seed：</strong>SafeLab 原论文 Table 20 报告 <code>3 seeds × 50</code> 均值；本轮全量验收按既定工程验收口径执行单种子冻结测试（<code>seed=42 × 50</code>，冷启动 <code>N1</code>），论文数值作为对照门槛并单列披露，不声称等同于原论文三 Seed 完整复现。</li>
+        <li><strong>10 个直接对应物体与 3 个均值参考物体：</strong>当前 PsiBot 13 物体套件中，10 个物体与论文 Table 20 逐行直接对应；<code>brown_reagent_bottle_small</code>、<code>clear_reagent_bottle_small</code> 与 <code>mortar</code> 替换了原 Table 20 中的 50mL 烧杯、带塞锥形瓶与坩埚，经用户批准采用 10 个直接对应物体的 Table 20 均值目标（DP 66.4% / 29.4%、ACT 59.4% / 21.4%）。</li>
+        <li><strong>±3 cm 主集与 ±5 cm 扩采披露：</strong>23 / 26 个模型仅在 ±3 cm 的 100 条主示范集上训练，测试 +2 cm（±5 cm）为严格 64% 区域外推；<code>mortar</code> ACT（R189，395 条）、<code>alcohol_lamp</code> ACT（R195，480 条）与 <code>alcohol_lamp</code> DP（R215，480 条）经批准使用 ±5 cm 扩采纯专家示范（零 ACT 蒸馏轨迹），表中已用橙色徽章显式标注，不与 ±3 cm 零样本外推混同。</li>
+        <li><strong>训练配方与硬件透明披露：</strong>RGB Hue-Fix（DP）、因果下一帧动作对齐 / 末段 25% 聚焦 / 事件加权 / 指令前瞻 k=8 / 延迟目标门控（ACT）与 R215 因果相位 + x₀ 采样预测（酒精灯 DP）均属于训练阶段配方改进，全部评测使用统一冻结原生判分器（<code>ΔP ≤ 20 mm</code>），零测试时后处理或挑选。</li>
+        <li><strong>评测回放视频溯源：</strong>23 / 26 组评测回放直接取自正式 50 回合归档目录中经 <code>DONE_RAW50.json</code> / <code>RESULT.json</code> 逐例核验通过 <code>SR=True &amp; SSR20=True</code> 的原始第三视角 MP4 并转码为浏览器兼容 H.264（<code>yuv420p +faststart</code>）；3 组原归档未落盘 MP4 的验收权重（<code>alcohol_lamp</code> DP <code>65a5dea7...</code>、<code>clear_reagent_bottle_large</code> DP <code>573cd6b1...</code>、<code>brown_reagent_bottle_large</code> DP <code>b5ad3b42...</code>）使用同一 SHA-256 校验通过的冻结权重按一致 T494 运行时合约录制代表性 +2 cm 成功回放并在视频下方显式注明来源，绝不改变正式 50 回合记分。</li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="paper-footer">
+    SafeLab / PsiBot Experiment Dashboard · 自动构建时间：<span id="generatedUtc">—</span> ·
+    <a href="pick_place.html">实时监管视图</a> · <a href="index.html">主看板</a> · <a href="data/pick_place_paper_26of26.json">JSON 原始数据</a>
+  </footer>
+
+  <noscript>
+    <div style="max-width:960px;margin:24px auto;padding:16px;border:1px solid #cbd5e1;background:#fff;">
+      请启用 JavaScript 查看交互式图表与视频检查器，或直接下载结构化报告数据：<a href="data/pick_place_paper_26of26.json">data/pick_place_paper_26of26.json</a>。
+    </div>
+  </noscript>
+  <script src="pick-place-paper.js?v=20261130"></script>
+</body>
+</html>
