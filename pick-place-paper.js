@@ -2,9 +2,78 @@
 (function (root) {
   'use strict';
 
-  const DATA_URL = 'data/pick_place_paper_26of26.json';
+  const ENC_DATA_URL = 'data/pick_place_paper_26of26.enc.json';
+  const SESSION_KEY_STORAGE = 'safelab_pp_paper_aes_key_v1';
   const LEVELS = ['0', '1', '2', '3'];
   const LEVEL_LABELS = ['+0 cm (±3 cm)', '+1 cm (±4 cm)', '+2 cm (±5 cm)', '+3 cm (±6 cm)'];
+
+  function getSubtleCrypto() {
+    const c = (typeof crypto !== 'undefined' && crypto) || (root && root.crypto);
+    return c && c.subtle ? c.subtle : null;
+  }
+
+  function b64ToBytes(b64) {
+    if (typeof Buffer !== 'undefined') {
+      return new Uint8Array(Buffer.from(b64, 'base64'));
+    }
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function bytesToB64(bytes) {
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.from(bytes).toString('base64');
+    }
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  async function deriveAesKeyFromPassword(password, saltB64, iterations) {
+    const subtle = getSubtleCrypto();
+    if (!subtle) {
+      throw new Error('当前浏览器环境不支持 Web Crypto API（请通过 HTTPS 访问）');
+    }
+    const enc = new TextEncoder();
+    const baseKey = await subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: b64ToBytes(saltB64),
+        iterations: Number(iterations),
+        hash: 'SHA-256',
+      },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      true,
+      ['decrypt']
+    );
+  }
+
+  async function decryptEnvelopeWithKey(envelope, aesKey) {
+    const subtle = getSubtleCrypto();
+    if (!subtle) {
+      throw new Error('当前浏览器环境不支持 Web Crypto API（请通过 HTTPS 访问）');
+    }
+    const plainBuf = await subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(envelope.iv_b64) },
+      aesKey,
+      b64ToBytes(envelope.ciphertext_b64)
+    );
+    const text = new TextDecoder().decode(plainBuf);
+    return JSON.parse(text);
+  }
+
+  async function decryptPayload(envelope, password) {
+    if (!envelope || envelope.schema !== 'safelab.encrypted_payload.v1' || envelope.cipher !== 'AES-256-GCM') {
+      throw new Error('加密数据包格式异常');
+    }
+    const aesKey = await deriveAesKeyFromPassword(password, envelope.salt_b64, envelope.iterations);
+    const data = await decryptEnvelopeWithKey(envelope, aesKey);
+    return { data, aesKey };
+  }
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -185,7 +254,10 @@
   }
 
   // Export pure functions for Node.js tests
-  const api = { esc, fmtPct, fmtPair, fmtDelta, shortSha, validateDataset, buildCurveSvg, buildBarComparisonSvg };
+  const api = {
+    esc, fmtPct, fmtPair, fmtDelta, shortSha, validateDataset,
+    buildCurveSvg, buildBarComparisonSvg, decryptPayload, deriveAesKeyFromPassword, decryptEnvelopeWithKey,
+  };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
     return;
@@ -703,39 +775,186 @@
     });
   }
 
+  function renderAbstract(data) {
+    const el = $('paperAbstract');
+    if (!el) return;
+    const m10 = data.summary.matched10_vs_paper_table20;
+    const dpSrD = (m10.our_dp_sr_mean - m10.paper_dp_sr_mean).toFixed(1);
+    const dpSsrD = (m10.our_dp_ssr_mean - m10.paper_dp_ssr_mean).toFixed(1);
+    const actSrD = (m10.our_act_sr_mean - m10.paper_act_sr_mean).toFixed(1);
+    const actSsrD = (m10.our_act_ssr_mean - m10.paper_act_ssr_mean).toFixed(1);
+    const lamp = data.objects.find((o) => o.id === 'alcohol_lamp');
+    const lampStr = lamp ? `${fmtPct(lamp.dp.formal_sr, 1)} SR / ${fmtPct(lamp.dp.formal_ssr, 1)} SSR` : '74.0% SR / 74.0% SSR';
+    el.innerHTML = `
+      <strong>摘要（Abstract）.</strong>
+      本报告按学术论文实验章节规范，完整呈现 <strong>SafeLab</strong> 基准中 <strong>PsiBot 双臂灵巧手取放（Pick-and-Place）</strong> 全部 ${data.summary.objects_count} 种化学器皿与两种主流视觉运动控制策略（<strong>Diffusion Policy</strong> 与 <strong>ACT</strong>，共 <strong>${data.summary.accepted_pairs} / ${data.summary.total_pairs}</strong> 组对象–方法对）的最终验收数据。截至 2026-11-30（以 R216 <code>alcohol_lamp</code> DP 正式验收 ${lampStr} 收官），全部 ${data.summary.total_pairs} 个模型均在冻结冷启动 <code>N1</code>、<code>seed=42 × 50</code>、<code>+2 cm</code>（±5 cm 均匀采样，64% 位于 ±3 cm 主采集区外）条件下达到或超越 SafeLab 论文 Table 20（及 3 种新增物体的用户批准对应 10 物体均值）SR 与空间安全成功率（SSR<sub>20</sub>，ΔP ≤ 20 mm）门槛。在 10 个与论文 Table 20 直接对应的物体上，DP 均值达 <strong>${fmtPct(m10.our_dp_sr_mean, 1)} SR / ${fmtPct(m10.our_dp_ssr_mean, 1)} SSR</strong>（较论文 +${dpSrD} / +${dpSsrD} pp），ACT 均值达 <strong>${fmtPct(m10.our_act_sr_mean, 1)} SR / ${fmtPct(m10.our_act_ssr_mean, 1)} SSR</strong>（较论文 +${actSrD} / +${actSsrD} pp）。全站数据均从已审计原始 JSON 收据与 SHA-256 绑定权重自动生成，未作任何插值或补齐。
+    `;
+  }
+
+  function renderAll(data) {
+    validateDataset(data);
+    state.data = data;
+
+    // Honor URL hash #task=<id>
+    const m = (window.location.hash || '').match(/task=([a-z0-9_]+)/);
+    if (m && data.objects.some((o) => o.id === m[1])) {
+      state.selectedObjectId = m[1];
+    }
+
+    const genDate = (data.generated_utc || '').slice(0, 19).replace('T', ' ') + ' UTC';
+    if ($('generatedUtc')) $('generatedUtc').textContent = genDate;
+
+    renderAbstract(data);
+    renderScopeAndKpis(data);
+    renderDatasetTable(data);
+    renderArchitectures(data);
+    renderTrainingTable(data);
+    renderFigures(data);
+    renderEvalTable(data);
+    renderTaskSelector(data);
+    renderInspector(data);
+    renderAllEvalGallery(data);
+
+    if ($('authGate')) $('authGate').hidden = true;
+    if ($('protectedReport')) $('protectedReport').hidden = false;
+  }
+
+  function clearSessionKey() {
+    try {
+      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(SESSION_KEY_STORAGE);
+    } catch (_) {}
+  }
+
+  async function saveSessionKey(aesKey) {
+    try {
+      const subtle = getSubtleCrypto();
+      if (!subtle || typeof sessionStorage === 'undefined') return;
+      const raw = await subtle.exportKey('raw', aesKey);
+      sessionStorage.setItem(SESSION_KEY_STORAGE, bytesToB64(new Uint8Array(raw)));
+    } catch (_) {}
+  }
+
+  async function tryRestoreFromSession(envelope) {
+    try {
+      const subtle = getSubtleCrypto();
+      if (!subtle || typeof sessionStorage === 'undefined') return false;
+      const stored = sessionStorage.getItem(SESSION_KEY_STORAGE);
+      if (!stored) return false;
+      const aesKey = await subtle.importKey('raw', b64ToBytes(stored), { name: 'AES-GCM' }, false, ['decrypt']);
+      const data = await decryptEnvelopeWithKey(envelope, aesKey);
+      renderAll(data);
+      return true;
+    } catch (_) {
+      clearSessionKey();
+      return false;
+    }
+  }
+
+  function lockReport() {
+    clearSessionKey();
+    state.data = null;
+    if ($('protectedReport')) $('protectedReport').hidden = true;
+    if ($('authGate')) $('authGate').hidden = false;
+    if ($('authPassword')) {
+      $('authPassword').value = '';
+      if (typeof $('authPassword').focus === 'function') $('authPassword').focus();
+    }
+    if ($('authError')) {
+      $('authError').hidden = true;
+      $('authError').textContent = '';
+    }
+  }
+
   async function init() {
     bindEvents();
+
+    const toggleBtn = $('authToggleBtn');
+    const pwdInput = $('authPassword');
+    if (toggleBtn && pwdInput && typeof toggleBtn.addEventListener === 'function') {
+      toggleBtn.addEventListener('click', () => {
+        const show = pwdInput.type === 'password';
+        pwdInput.type = show ? 'text' : 'password';
+        toggleBtn.textContent = show ? '隐藏' : '显示';
+      });
+    }
+
+    const lockBtn = $('lockReportBtn');
+    if (lockBtn && typeof lockBtn.addEventListener === 'function') {
+      lockBtn.addEventListener('click', lockReport);
+    }
+
+    const exportBtn = $('exportDecryptedBtn');
+    if (exportBtn && typeof exportBtn.addEventListener === 'function') {
+      exportBtn.addEventListener('click', () => {
+        if (!state.data || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
+        const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'pick_place_paper_26of26.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    }
+
+    let envelope = null;
     try {
-      const res = await fetch(`${DATA_URL}?v=20261130`);
+      const res = await fetch(`${ENC_DATA_URL}?v=20261130p2`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      validateDataset(data);
-      state.data = data;
-
-      // Honor URL hash #task=<id>
-      const m = (window.location.hash || '').match(/task=([a-z0-9_]+)/);
-      if (m && data.objects.some((o) => o.id === m[1])) {
-        state.selectedObjectId = m[1];
-      }
-
-      const genDate = (data.generated_utc || '').slice(0, 19).replace('T', ' ') + ' UTC';
-      if ($('generatedUtc')) $('generatedUtc').textContent = genDate;
-
-      renderScopeAndKpis(data);
-      renderDatasetTable(data);
-      renderArchitectures(data);
-      renderTrainingTable(data);
-      renderFigures(data);
-      renderEvalTable(data);
-      renderTaskSelector(data);
-      renderInspector(data);
-      renderAllEvalGallery(data);
+      envelope = await res.json();
     } catch (err) {
-      const box = $('loadError');
-      if (box) {
-        box.hidden = false;
-        box.textContent = `数据加载失败：${err.message}。请刷新或直接下载 data/pick_place_paper_26of26.json。`;
+      const authErr = $('authError');
+      if (authErr) {
+        authErr.hidden = false;
+        authErr.textContent = `加密数据包加载失败：${err.message}，请刷新重试。`;
       }
+      return;
+    }
+
+    // Auto-unlock within the same browser tab session if already verified
+    if (await tryRestoreFromSession(envelope)) {
+      return;
+    }
+
+    const form = $('authForm');
+    if (form && typeof form.addEventListener === 'function') {
+      form.addEventListener('submit', async (ev) => {
+        if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+        const password = ($('authPassword') && $('authPassword').value) || '';
+        const submitBtn = $('authSubmit');
+        const authErr = $('authError');
+        const card = $('authCard');
+        if (authErr) {
+          authErr.hidden = true;
+          authErr.textContent = '';
+        }
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = '正在验证并解密…';
+        }
+        try {
+          const { data, aesKey } = await decryptPayload(envelope, password);
+          await saveSessionKey(aesKey);
+          renderAll(data);
+        } catch (err) {
+          if (authErr) {
+            authErr.hidden = false;
+            authErr.textContent = '密码错误或解密校验失败，请重新输入。';
+          }
+          if (card && card.classList) {
+            card.classList.remove('shake');
+            card.classList.add('shake');
+          }
+          if ($('authPassword') && typeof $('authPassword').select === 'function') {
+            $('authPassword').select();
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '验证并解密报告';
+          }
+        }
+      });
     }
   }
 

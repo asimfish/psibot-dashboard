@@ -3,11 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SafeLab PsiBot Pick-and-Place · 26/26 学术验收报告（数据集 · 训练参数 · 泛化评测与视频）</title>
-  <meta name="description" content="SafeLab PsiBot Pick-and-Place 13 物体 × {DP, ACT} 26/26 全部正式验收学术报告：含三视角示教数据集视频、完整训练超参数表、四档空间泛化评测曲线与正式评测回放视频。">
-  <link rel="stylesheet" href="pick-place-paper.css?v=20261130">
+  <title>SafeLab PsiBot Pick-and-Place · 学术验收报告</title>
+  <meta name="description" content="SafeLab PsiBot Pick-and-Place 受口令保护的学术实验报告（数据集 · 训练参数 · 泛化评测与视频）。">
+  <link rel="stylesheet" href="pick-place-paper.css?v=20261130p2">
 </head>
 <body>
+  <section id="authGate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div id="authCard" class="auth-card">
+      <span class="auth-eyebrow">🔒 访问受限 · AES-256-GCM 加密</span>
+      <h1 id="authTitle">SafeLab 实验报告访问验证</h1>
+      <p class="auth-desc">
+        本页包含 PsiBot Pick-and-Place 实验数据集、训练参数与泛化评测结果。完整数据经 PBKDF2-SHA256 与 AES-256-GCM 加密存储，请输入访问密码在本地浏览器解密查看。
+      </p>
+      <form id="authForm" class="auth-form" autocomplete="off">
+        <label for="authPassword">访问密码</label>
+        <div class="auth-input-row">
+          <input id="authPassword" class="auth-input" type="password" placeholder="请输入访问密码" required autofocus>
+          <button id="authToggleBtn" class="auth-toggle-btn" type="button" aria-label="显示或隐藏密码">显示</button>
+        </div>
+        <button id="authSubmit" class="auth-submit" type="submit">验证并解密报告</button>
+        <div id="authError" class="auth-error" hidden role="alert"></div>
+      </form>
+      <div class="auth-meta">
+        <span>本地浏览器 Web Crypto 解密</span>
+        <a href="index.html">← 返回 SafeLab 主看板</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="protectedReport" hidden>
   <header class="topbar">
     <div class="topbar-inner">
       <nav class="brand-links" aria-label="SafeLab 站点导航">
@@ -16,6 +40,7 @@
         <a href="dataset.html">数据集台账</a>
         <a href="dataset-psibot-pickplace.html">原示教抽查页</a>
         <a href="https://raw.githubusercontent.com/mlresearch/v306/main/assets/bai26e/bai26e.pdf" target="_blank" rel="noopener">论文 PDF (PMLR v306) ↗</a>
+        <button id="lockReportBtn" class="lock-btn" type="button" title="清除当前会话解锁状态并重新锁定">🔒 锁定</button>
       </nav>
       <nav class="section-nav" aria-label="论文目录">
         <a href="#sec-dataset">§1 数据集与视频</a>
@@ -42,10 +67,7 @@
       <p class="paper-subtitle">
         13 种实验室器皿 × {Diffusion Policy, ACT} 的数据集构建、策略训练超参数、四档空间位置泛化（+0 / +1 / +2 / +3 cm）评测结果与全量可播视频汇总
       </p>
-      <div class="abstract-box">
-        <strong>摘要（Abstract）.</strong>
-        本报告按学术论文实验章节规范，完整呈现 <strong>SafeLab</strong> 基准中 <strong>PsiBot 双臂灵巧手取放（Pick-and-Place）</strong> 全部 13 种化学器皿与两种主流视觉运动控制策略（<strong>Diffusion Policy</strong> 与 <strong>ACT</strong>，共 <strong>26 / 26</strong> 组对象–方法对）的最终验收数据。截至 2026-11-30（以 R216 <code>alcohol_lamp</code> DP 正式验收 74.0% SR / 74.0% SSR 收官），全部 26 个模型均在冻结冷启动 <code>N1</code>、<code>seed=42 × 50</code>、<code>+2 cm</code>（±5 cm 均匀采样，64% 位于 ±3 cm 主采集区外）条件下达到或超越 SafeLab 论文 Table 20（及 3 种新增物体的用户批准对应 10 物体均值）SR 与空间安全成功率（SSR<sub>20</sub>，ΔP ≤ 20 mm）门槛。在 10 个与论文 Table 20 直接对应的物体上，DP 均值达 <strong>85.4% SR / 83.0% SSR</strong>（较论文 +19.0 / +53.6 pp），ACT 均值达 <strong>68.6% SR / 52.6% SSR</strong>（较论文 +9.2 / +31.2 pp）。全站数据均从已审计原始 JSON 收据与 SHA-256 绑定权重自动生成，未作任何插值或补齐。
-      </div>
+      <div id="paperAbstract" class="abstract-box"></div>
       <div id="scopeStrip" class="scope-strip" aria-label="验收范围透明披露"></div>
     </article>
 
@@ -250,7 +272,7 @@
     <section id="sec-disclosures" class="paper-sec">
       <div class="sec-header">
         <h2><span class="sec-num">§5</span>学术透明度声明、协议差异披露与数据溯源</h2>
-        <a class="action-link-btn" href="data/pick_place_paper_26of26.json" download>⬇ 下载完整结构化 JSON (pick_place_paper_26of26.json)</a>
+        <button id="exportDecryptedBtn" class="action-link-btn" type="button">⬇ 导出已解密 JSON (pick_place_paper_26of26.json)</button>
       </div>
       <ol class="footnote-list">
         <li><strong>单 Seed 正式协议 vs. 论文三 Seed：</strong>SafeLab 原论文 Table 20 报告 <code>3 seeds × 50</code> 均值；本轮全量验收按既定工程验收口径执行单种子冻结测试（<code>seed=42 × 50</code>，冷启动 <code>N1</code>），论文数值作为对照门槛并单列披露，不声称等同于原论文三 Seed 完整复现。</li>
@@ -264,14 +286,15 @@
 
   <footer class="paper-footer">
     SafeLab / PsiBot Experiment Dashboard · 自动构建时间：<span id="generatedUtc">—</span> ·
-    <a href="pick_place.html">实时监管视图</a> · <a href="index.html">主看板</a> · <a href="data/pick_place_paper_26of26.json">JSON 原始数据</a>
+    <a href="pick_place.html">实时监管视图</a> · <a href="index.html">主看板</a> · <span>数据已采用 AES-256-GCM 加密保护</span>
   </footer>
+  </div>
 
   <noscript>
     <div style="max-width:960px;margin:24px auto;padding:16px;border:1px solid #cbd5e1;background:#fff;">
-      请启用 JavaScript 查看交互式图表与视频检查器，或直接下载结构化报告数据：<a href="data/pick_place_paper_26of26.json">data/pick_place_paper_26of26.json</a>。
+      本报告受密码保护并在本地浏览器通过 Web Crypto API 解密，请启用 JavaScript 后输入访问密码查看。
     </div>
   </noscript>
-  <script src="pick-place-paper.js?v=20261130"></script>
+  <script src="pick-place-paper.js?v=20261130p2"></script>
 </body>
 </html>
